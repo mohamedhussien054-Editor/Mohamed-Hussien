@@ -50,6 +50,35 @@ def normals(P,F):
     for k in range(4):np.add.at(N,F[:,k],n)
     return N/np.maximum(np.linalg.norm(N,axis=1),1e-9)[:,None]
 N=normals(P,F)
+# no face: drop the eyes and replace eyes, nose and mouth with one smooth sculpted surface
+nb=int((part==0).sum());P=P[:nb];N=N[:nb];part=part[:nb];F=F[(F<nb).all(1)]
+ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
+def basis(x,y):
+    x=x/.6;y=(y+.2)/.7;E=[(i,j) for i in(0,2,4) for j in range(3) if i+j<=4]
+    return np.stack([x**i*y**j for i,j in E],-1),np.stack([i*x**max(i-1,0)*y**j/.6 for i,j in E],-1),np.stack([j*x**i*y**max(j-1,0)/.7 for i,j in E],-1)
+x,y,z=P.T;ax=np.abs(x);front=(z>.3)&(N[:,2]>.15)&(ax<.56)&(y>-.92)&(y<.62)
+feat=((ax<.47)&(y>-.26)&(y<.27))|((ax<.25)&(y>-.82)&(y<.27))|((ax<.36)&(y>-.82)&(y<-.50))
+cell=((x+.6)/.05).astype(int)*1000+((y+1)/.05).astype(int);top_=np.full(cell.max()+1 if cell.max()>0 else 1,-9.);ok=front&~feat;np.maximum.at(top_,cell[ok],z[ok])   # outer skin only
+ok[ok]=z[ok]>top_[cell[ok]]-.06;B,_,_=basis(x[ok],y[ok]);co=np.linalg.lstsq(B,z[ok],rcond=None)[0]
+print('fit residual',np.abs(B@co-z[ok]).max(),'centre line',(basis(np.zeros(8),np.linspace(.6,-.8,8))[0]@co).round(3))
+B,Bx,By=basis(np.clip(x,-.62,.62),np.clip(y,-.95,.7));zs=B@co;G=np.stack([-(Bx@co),-(By@co),np.ones(nb)],1);G/=np.linalg.norm(G,axis=1)[:,None]
+w=(1-ss(.40,.57,ax))*ss(-.97,-.83,y)*(1-ss(.34,.60,y))*np.maximum(ss(.05,.25,z),ss(-.5,-.3,z)*(ax<.4)*(y>-.82)*(y<.35))   # mouth and eye cavities collapse onto the surface
+P[:,2]=z*(1-w)+zs*w
+# relax the seam between the new surface and the cheeks / chin
+E=np.unique(np.sort(np.r_[F[:,[0,1]],F[:,[1,2]],F[:,[2,3]],F[:,[3,0]]],1),axis=0);r=ss(.28,.46,z)*ss(-.95,-.80,y)*(1-ss(.36,.56,y))*(1-ss(.58,.66,ax))*(1-ss(.6,.98,w))
+deg=np.maximum(np.bincount(E.ravel(),minlength=nb),1)[:,None]
+for _ in range(70):
+    A=np.stack([np.bincount(E[:,0],P[E[:,1],k],nb)+np.bincount(E[:,1],P[E[:,0],k],nb) for k in range(3)],1)/deg;P=P+(A-P)*(.6*r)[:,None]
+N0=normals(P,F);v=ss(0,.55,w)[:,None];N=N0*(1-v)+G*v;N/=np.maximum(np.linalg.norm(N,axis=1),1e-9)[:,None]
+# even out the shading where the new surface meets the forehead, cheeks and chin
+rn=ss(.15,.40,z)*ss(-1.0,-.86,y)*(1-ss(.62,.80,y))*(1-ss(.62,.68,ax))*(1-ss(.93,1.,w))
+for _ in range(400):
+    A=np.stack([np.bincount(E[:,0],N[E[:,1],k],nb)+np.bincount(E[:,1],N[E[:,0],k],nb) for k in range(3)],1)/deg;N=N+(A-N)*(.7*rn)[:,None]
+N/=np.maximum(np.linalg.norm(N,axis=1),1e-9)[:,None]
+# the middle of the old face goes away and one clean sheet takes its place
+old=(ax<.36)&(y>-.80)&(y<.26)&(z>-.35)&(w>.5);F=F[~old[F].all(1)]
+gx,gy=np.meshgrid(np.linspace(-.38,.38,60),np.linspace(-.82,.28,70));gx=gx.ravel();gy=gy.ravel();B,Bx,By=basis(gx,gy);g=np.stack([-(Bx@co),-(By@co),np.ones(len(gx))],1);g/=np.linalg.norm(g,axis=1)[:,None]
+q=np.arange(69*60).reshape(69,60)[:,:59].ravel()+nb;P=np.r_[P,np.c_[gx,gy,B@co+.001]];N=np.r_[N,g];part=np.r_[part,np.zeros(len(gx))];F=np.r_[F,np.stack([q,q+1,q+61,q+60],1)]
 # baked ambient occlusion: depth maps from many directions
 rng=np.arange(160)+.5;ph=np.arccos(1-2*rng/160);th=np.pi*(1+5**.5)*rng;D=np.stack([np.cos(th)*np.sin(ph),np.cos(ph),np.sin(th)*np.sin(ph)],1)
 S=np.r_[P,P[F].mean(1)];ao=np.zeros(len(P));wsum=np.zeros(len(P))
@@ -57,8 +86,7 @@ for d in D:
     a=np.cross(d,[0,1,0] if abs(d[1])<.9 else [1,0,0]);a/=np.linalg.norm(a);c=np.cross(d,a);R=190
     g=lambda X:((X@a+2.6)/5.2*R).astype(int)*R+((X@c+2.6)/5.2*R).astype(int)
     z=np.full(R*R,-9.);np.maximum.at(z,g(S),S@d);w=np.maximum(N@d,0)*(1+.35*d[1]);ao+=w*(P@d>z[g(P)]-.05);wsum+=w
-ao=ao/wsum
+ao=ao/wsum;x,y,z=P.T;ax=np.abs(x);fl=(1-ss(.40,.56,ax))*ss(-.93,-.80,y)*(1-ss(.34,.60,y))*(z>.3);ao=ao*(1-fl)+np.maximum(ao,.97)*fl
 T=np.concatenate([F[:,[0,1,2]],F[:,[0,2,3]]]).astype('<u4')
 print('final bbox',P.min(0),P.max(0),len(P),len(T));
-print('eye centre',P[part==1].mean(0),np.ptp(P[part==1],0), P[(part==1)&(P[:,0]>0)].mean(0))
 open(OUT,'wb').write(struct.pack('<II',len(P),len(T))+np.c_[P,N,ao,part].astype('<f4').tobytes()+T.tobytes())

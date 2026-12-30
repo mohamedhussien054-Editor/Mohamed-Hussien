@@ -17,8 +17,7 @@ float strands(vec3 p){float a=atan(p.x,p.z-.12);float d=length(vec2(p.y-1.05,len
  float c=a*2.2+.30*vn(p*4.)+.05*sin(d*9.+a*5.);
  float s1=vn(vec3(sin(c)*13.,cos(c)*13.,d*4.2)),s2=vn(vec3(sin(c)*31.,cos(c)*31.,d*7.));
  return pow(1.-abs(2.*s1-1.),1.5)*.65+.35*(1.-abs(2.*s2-1.));}
-float brow(vec3 p){float x=abs(p.x);float t=(x-.10)/.36;float y=BROWY+.075*sin(clamp(t,0.,1.)*2.4)-.02*t;float th=mix(.062,.026,clamp(t,0.,1.));
- return smoothstep(-.02,.22,t)*smoothstep(1.05,.75,t)*smoothstep(th,th*.15,abs(p.y-y))*step(.7,p.z);}
+float brow(vec3 p){return 0.;}
 float height(vec3 p){float m=hmask(p)*smoothstep(.05,.55,normalize(rn).z);float h=m*(.008+.0085*strands(p));
  float b=brow(p);float x=abs(p.x);h+=b*(.012+.011*(1.-abs(2.*vn(vec3((x*1.-p.y*mix(1.3,.45,clamp((x-.1)/.3,0.,1.)))*62.,(p.y+x*.5)*9.,1.))-1.)));
  return h+.0005*vn(p*60.);}

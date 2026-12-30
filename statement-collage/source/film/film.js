@@ -30,7 +30,7 @@ vec2 body(vec3 p){p.y-=.24;vec3 s=vec3(abs(p.x),p.yz);
  float d=cap(s,vec3(.35,-1.72,-.2),vec3(1.32,-1.98,-.22),.30,.40);
  d=smin(d,ell(p-vec3(0,-3.2,-.15),vec3(1.45,1.9,.75)),.3);
  d=smin(d,cap(s,vec3(1.36,-2.0,-.2),vec3(1.95,-3.55,-.1),.40,.33),.12);
- d=max(d,min(.56-s.x,p.y+1.56));                                  // no jacket inside the collar
+ d=max(d,min(.50-s.x,p.y+1.56));                                  // no jacket inside the collar
  float m=3.;float v=.40-(-1.42-p.y)*.27;if(p.z>0.&&s.x<v)m=4.;
  d+=.012*sin(p.y*7.+s.x*5.)*smoothstep(.6,1.6,s.x);
  vec2 r=vec2(d,m);
