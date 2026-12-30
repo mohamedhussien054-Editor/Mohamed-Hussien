@@ -29,7 +29,7 @@ vec2 body(vec3 p){p.y-=.24;vec3 s=vec3(abs(p.x),p.yz);
  float op=(p.y+1.80)*.52;                                         // open collar: the neck shows through
  float d=cap(s,vec3(.35,-1.72,-.2),vec3(1.32,-1.98,-.22),.30,.40);
  d=smin(d,ell(p-vec3(0,-3.2,-.15),vec3(1.45,1.9,.75)),.3);
- d=smin(d,cap(s,vec3(1.36,-2.0,-.2),vec3(1.95,-3.55,-.1),.40,.33),.12);
+ d=smin(d,cap(s,vec3(1.36,-2.0,-.2),vec3(2.02,-3.75,.0),.40,.35),.12);d=smin(d,cap(s,vec3(2.02,-3.75,.0),vec3(2.35,-4.6,.2),.35,.36),.1);
  d=max(d,min(.50-s.x,p.y+1.56));                                  // no jacket inside the collar
  float m=3.;float v=.40-(-1.42-p.y)*.27;if(p.z>0.&&s.x<v)m=4.;
  d+=.012*sin(p.y*7.+s.x*5.)*smoothstep(.6,1.6,s.x);
@@ -37,18 +37,10 @@ vec2 body(vec3 p){p.y-=.24;vec3 s=vec3(abs(p.x),p.yz);
  float lap=max(ell(p-vec3(0,-3.17,-.12),vec3(1.475,1.925,.775)),max(v+.02-s.x,s.x-v-.40+.5*max(0.,-2.3-p.y)));r=mn(r,vec2(lap,3.));
  float col=abs(length((p.xz-vec2(0,-.18))*vec2(1.,.95))-.50-.10*(-1.35-p.y))-.035;col=-smin(-col,-(p.y+1.30+.06*max(0.,p.z)),.06);col=max(col,-p.y-2.3);col=max(col,-p.z-.12);r=mn(r,vec2(col,4.));r.x=max(r.x,min(op-s.x,p.y+1.80));
  return r;}
-vec2 hands(vec3 p){vec3 s=vec3(abs(p.x),p.yz);float sg=p.x<0.?.05:0.;s.y+=sg;vec3 c=vec3(1.93,-2.62,.95);
- float d=ell(rz(.12)*(s-c),vec3(.21,.37,.17));vec2 r;float nail=9.;
- for(int i=0;i<4;i++){float f=float(i);float y=-2.36-f*.178;float L=i==1?.03:i==2?.0:i==0?.07:.13;float rr=i==3?.078:.092;
-  vec3 a=vec3(1.94,y-.01,1.05),b=vec3(1.70,y+.02,1.20),t=vec3(1.42+L,y-.035-f*.008,1.13);
-  float g=smin(cap(s,a,b,rr*1.12,rr*1.08),cap(s,b,t,rr*1.05,rr*.84),.035);d=smin(d,g,i==0?.05:.022);
-  nail=min(nail,ell(s-t-vec3(-.012,.0,rr*.80),vec3(.075,.052,.035)));}
- r=vec2(d,1.);r=mn(r,vec2(nail,5.));
- vec3 w=vec3(2.02,-2.92,.86),e=vec3(2.30,-4.6,.5);
- r=mn(r,vec2(smin(r.x,cap(s,vec3(1.95,-2.75,.92),vec3(2.06,-3.2,.8),.19,.17),.08),1.));
- float cu=cap(s,vec3(2.04,-3.08,.84),vec3(2.09,-3.3,.8),.225,.235);r=mn(r,vec2(max(cu,s.y+3.02),4.));
- float sl=cap(s,vec3(2.07,-3.2,.8),e,.27,.42)+.014*sin(s.y*16.+s.x*9.);r=mn(r,vec2(max(sl,s.y+3.14),3.));
- return r;}
+// shirt cuff and sleeve; the hands themselves are a mesh (hand.bin)
+vec2 hands(vec3 p){vec3 s=vec3(abs(p.x),p.yz);vec3 w=WRIST,a=ARM;
+ float t=dot(s-w,a);vec2 r=vec2(max(cap(s,w+a*.02,w+a*.5,.235,.265),.10-t),4.);
+ r=mn(r,vec2(max(cap(s,w+a*.1,w+a*2.4,.30,.44)+.012*sin(t*15.+s.x*5.),.24-t),3.));return r;}
 vec2 map(vec3 p){return layer==0?body(p):hands(p);}
 void main(){vec2 f=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);vec2 xy=(f-org)/u*vec2(1,-1);
  vec3 p=vec3(xy,3.);float t=0.;vec2 h;bool hit=false;
@@ -72,8 +64,8 @@ function GL(w,h,fs,opts){const c=cv(w,h)[0],g=document.createElement('canvas');g
  const P=G.createProgram();for(const[t,s]of[[G.VERTEX_SHADER,VS],[G.FRAGMENT_SHADER,fs]]){const S=G.createShader(t);G.shaderSource(S,s);G.compileShader(S);if(!G.getShaderParameter(S,G.COMPILE_STATUS))throw Error(G.getShaderInfoLog(S));G.attachShader(P,S)}
  G.linkProgram(P);G.useProgram(P);G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),G.STATIC_DRAW);const a=G.getAttribLocation(P,'p');G.enableVertexAttribArray(a);G.vertexAttribPointer(a,2,G.FLOAT,false,0,0);G.viewport(0,0,w,h);
  return{c:g,G,u:n=>G.getUniformLocation(P,n)}}
-let fig,curl,headGL;
-function figure(layer,cam,rot){if(layer%2)return headGL(layer==3,((HEAD.x-cam.x)*cam.z+W/2)*SS,((HEAD.y+cam.dy-cam.y)*cam.z+H/2)*SS,U*cam.z*SS,rot);const{G,u,c}=fig;const s=cam.z*SS;
+let fig,curl,headGL,handGL;const WRIST_=[2.505, -3.283, 0.375],ARM_=[0.22, -0.928, -0.3];
+function figure(layer,cam,rot){if(layer%2)return(layer>4?handGL:headGL)(layer>4?[0,4,5][(layer-5)/2]:layer==3,((HEAD.x-cam.x)*cam.z+W/2)*SS,((HEAD.y+cam.dy-cam.y)*cam.z+H/2)*SS,U*cam.z*SS,rot);const{G,u,c}=fig;const s=cam.z*SS;
  G.uniform2f(u('res'),W*SS,H*SS);G.uniform2f(u('org'),((HEAD.x-cam.x)*cam.z+W/2)*SS,((HEAD.y+cam.dy-cam.y)*cam.z+H/2)*SS);
  G.uniform1f(u('u'),U*s);G.uniform1i(u('layer'),layer);
  G.clearColor(0,0,0,0);G.clear(G.COLOR_BUFFER_BIT);G.drawArrays(G.TRIANGLES,0,3);const[o,x]=cv(W*SS,H*SS);x.drawImage(c,0,0);return o}
@@ -158,9 +150,10 @@ function scene(t){const[o,x]=cv(W*SS,H*SS);const cam=camera(t),man=1-seg(t,T.man
  x.save();x.setTransform(1,0,0,1,0,0);x.drawImage(bd,0,0);x.restore();                 // collar sits on the neck, no white line between them
  if(t>T.open)mind(x,figure(3,c2,rot),cam,t,rot);
  const nk=man,tilt=-.012+.012*Math.sin(t*1.5);
- const hy=nk*760+3*Math.sin(t*1.6);world(1,hy);x.save();drawNote(x,t,tilt);x.restore();
- const hs=figure(2,{...cam,dy:hy},rot);x.save();x.setTransform(1,0,0,1,0,0);const px=((PC.x-cam.x)*cam.z+W/2)*SS,py=((PC.y+hy-cam.y)*cam.z+H/2)*SS;
- const[ho,hx]=cv(W*SS,H*SS);hx.translate(px,py);hx.rotate(tilt);hx.translate(-px,-py);hx.drawImage(hs,0,0);x.restore();cutout(x,ho,cam.z,3.5,.9);
+ const hy=nk*760+3*Math.sin(t*1.6);const px=((PC.x-cam.x)*cam.z+W/2)*SS,py=((PC.y+hy-cam.y)*cam.z+H/2)*SS,hc={...cam,dy:hy},cuff=figure(2,hc,rot);
+ const grip=n=>{const[o,c]=cv(W*SS,H*SS);c.translate(px,py);c.rotate(tilt);c.translate(-px,-py);c.drawImage(cuff,0,0);c.drawImage(figure(n,hc,rot),0,0);return o};
+ // thumb behind the sheet, fingers in front of it
+ world(1,hy);cutout(x,grip(5),cam.z,3.5,.9);x.save();drawNote(x,t,tilt);x.restore();cutout(x,grip(7),cam.z,3.5,.9);x.save();x.setTransform(1,0,0,1,0,0);x.drawImage(grip(9),0,0);x.restore();
  // print finish: paper tooth + grain (12 fps)
  x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='multiply';x.globalAlpha=.22;x.drawImage(paper,0,0,W*SS,H*SS);
  return o}
@@ -233,4 +226,4 @@ window.frame=(t,alpha)=>{if(t>=T.flipEnd)return alpha?cv(W*SS,H*SS)[0]:next;cons
 window.grab=(t,type,q,alpha)=>frame(t,alpha).toDataURL(type,q).split(',')[1];
 window.ready=(async()=>{const N={'Special Elite':'special-elite',Anton:'anton','Abril Fatface':'abril-fatface','Alfa Slab One':'alfa-slab-one','Permanent Marker':'permanent-marker','Courier Prime':'courier-prime','Playfair Display':'playfair-display'};
  for(const[n,f]of Object.entries(N)){const F=new FontFace(n,`url(fonts/${f}.woff2)`);await F.load();document.fonts.add(F)}
- paper=new Image();paper.src='paper.jpg';await paper.decode();build();headGL=await initHead(W*SS,H*SS);fig=GL(W*SS,H*SS,FS);curl=GL(W*SS,H*SS,CURL)})();
+ paper=new Image();paper.src='paper.jpg';await paper.decode();build();headGL=await initHead(W*SS,H*SS);handGL=await initHead(W*SS,H*SS,'hand.bin',[0,-2.8,.6,2.9],[WRIST_,ARM_]);fig=GL(W*SS,H*SS,FS.replace('WRIST',`vec3(${WRIST_.map(v=>v.toFixed(3))})`).replace('ARM',`vec3(${ARM_.map(v=>v.toFixed(3))})`));curl=GL(W*SS,H*SS,CURL)})();
