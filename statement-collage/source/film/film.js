@@ -16,7 +16,7 @@ let paper;
 
 // ---------- 3D figure, printed as halftone ----------
 const FS=`#version 300 es
-precision highp float;uniform vec2 res;uniform vec2 org;uniform float u;uniform int layer;out vec4 o;
+precision highp float;uniform vec3 spin;uniform vec2 res;uniform vec2 org;uniform float u;uniform int layer;out vec4 o;
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 float ell(vec3 p,vec3 r){float a=length(p/r),b=length(p/(r*r));return a*(a-1.)/max(b,1e-4);}
 float cap(vec3 p,vec3 a,vec3 b,float r1,float r2){vec3 q=p-a,d=b-a;float h=clamp(dot(q,d)/dot(d,d),0.,1.);return length(q-d*h)-mix(r1,r2,h);}
@@ -42,7 +42,8 @@ vec2 hands(vec3 p){vec3 s=vec3(abs(p.x),p.yz);vec3 w=WRIST,a=ARM;
  float t=dot(s-w,a);vec2 r=vec2(max(cap(s,w+a*.02,w+a*.5,.235,.265),.10-t),4.);
  r=mn(r,vec2(max(cap(s,w+a*.1,w+a*2.4,.30,.44)+.012*sin(t*15.+s.x*5.),.24-t),3.));return r;}
 vec2 map(vec3 p){return layer==0?body(p):hands(p);}
-void main(){vec2 f=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);vec2 xy=(f-org)/u*vec2(1,-1);
+vec2 spun(vec2 q,float a){float c=cos(a),d=sin(a);q-=spin.xy;return spin.xy+vec2(c*q.x-d*q.y,d*q.x+c*q.y);}
+void main(){vec2 f=spun(vec2(gl_FragCoord.x,res.y-gl_FragCoord.y),-spin.z);vec2 xy=(f-org)/u*vec2(1,-1);
  vec3 p=vec3(xy,3.);float t=0.;vec2 h;bool hit=false;
  for(int i=0;i<90;i++){h=map(p);if(h.x<.0015){hit=true;break;}p.z-=h.x*.8;if(p.z<-1.6)break;}
  if(!hit)discard;
@@ -65,9 +66,9 @@ function GL(w,h,fs,opts){const c=cv(w,h)[0],g=document.createElement('canvas');g
  G.linkProgram(P);G.useProgram(P);G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),G.STATIC_DRAW);const a=G.getAttribLocation(P,'p');G.enableVertexAttribArray(a);G.vertexAttribPointer(a,2,G.FLOAT,false,0,0);G.viewport(0,0,w,h);
  return{c:g,G,u:n=>G.getUniformLocation(P,n)}}
 let fig,curl,headGL,handGL;const WRIST_=[2.505, -3.283, 0.375],ARM_=[0.22, -0.928, -0.3];
-function figure(layer,cam,rot){if(layer%2)return(layer>4?handGL:headGL)(layer>4?[0,4,5][(layer-5)/2]:layer==3,((HEAD.x-cam.x)*cam.z+W/2)*SS,((HEAD.y+cam.dy-cam.y)*cam.z+H/2)*SS,U*cam.z*SS,rot);const{G,u,c}=fig;const s=cam.z*SS;
+function figure(layer,cam,rot,spin=[0,0,0]){if(layer%2)return(layer>4?handGL:headGL)(layer>4?[0,4,5][(layer-5)/2]:layer==3,((HEAD.x-cam.x)*cam.z+W/2)*SS,((HEAD.y+cam.dy-cam.y)*cam.z+H/2)*SS,U*cam.z*SS,rot,spin);const{G,u,c}=fig;const s=cam.z*SS;
  G.uniform2f(u('res'),W*SS,H*SS);G.uniform2f(u('org'),((HEAD.x-cam.x)*cam.z+W/2)*SS,((HEAD.y+cam.dy-cam.y)*cam.z+H/2)*SS);
- G.uniform1f(u('u'),U*s);G.uniform1i(u('layer'),layer);
+ G.uniform1f(u('u'),U*s);G.uniform1i(u('layer'),layer);G.uniform3f(u('spin'),...spin);
  G.clearColor(0,0,0,0);G.clear(G.COLOR_BUFFER_BIT);G.drawArrays(G.TRIANGLES,0,3);const[o,x]=cv(W*SS,H*SS);x.drawImage(c,0,0);return o}
 const tint=(src,col)=>{const[o,x]=cv(src.width,src.height);x.drawImage(src,0,0);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,o.width,o.height);return o};
 // scissor-cut white border + drop shadow
@@ -135,7 +136,7 @@ function drawNote(x,t,tilt){x.save();x.translate(PC.x,PC.y);x.rotate(tilt);put(x
  const s='STATEMENT';x.font='100px "Special Elite"';x.fillStyle=C.ink;x.textBaseline='alphabetic';x.textAlign='center';
  const n=s.length,step=57,x0=-step*(n-1)/2+4;for(let i=0;i<n;i++){const a=T.type0+(T.type1-T.type0)*i/n;const k=seg(t,a,a+.1,ENTER);if(k<=0)continue;x.save();x.translate(x0+i*step,-22+[0,2,-1,1,0,-2,1,0,1][i]);x.rotate([.01,-.02,.015,0,-.015,.02,-.01,.01,-.01][i]);const z=lerp(1.35,1,k);x.scale(z*.92,z);x.globalAlpha=k*.94;x.fillText(s[i],0,0);x.restore()}
  // "written down": marker underline
- const k=seg(t,T.under,T.underEnd,MOVE);if(k>0){x.strokeStyle=C.red;x.lineCap='round';x.lineJoin='round';x.lineWidth=11;x.globalAlpha=.93;x.beginPath();const N=120;for(let i=0;i<=N*k;i++){const u=i/N;let px,py;if(u<.5){const v=u*2;px=lerp(-250,258,v);py=14-10*v+5*Math.sin(v*5)}else{const v=u*2-1;px=lerp(258,-196,v);py=4+30*Math.sin(v*PI/2)+4*Math.sin(v*6)}i?x.lineTo(px,py):x.moveTo(px,py)}x.stroke()}
+ const k=seg(t,T.under,T.underEnd,MOVE);if(k>0){x.strokeStyle=C.red;x.lineCap='round';x.lineJoin='round';x.lineWidth=11;x.globalAlpha=.93;x.beginPath();const N=120;for(let i=0;i<=N*k;i++){const u=i/N;let px,py;if(u<.5){const v=u*2;px=lerp(-218,216,v);py=14-10*v+5*Math.sin(v*5)}else{const v=u*2-1;px=lerp(216,-170,v);py=4+30*Math.sin(v*PI/2)+4*Math.sin(v*6)}i?x.lineTo(px,py):x.moveTo(px,py)}x.stroke()}
  x.restore()}
 function scene(t){const[o,x]=cv(W*SS,H*SS);const cam=camera(t),man=1-seg(t,T.manIn,14/24,ENTER);
  const world=(p=1,dy=0)=>{const z=1+(cam.z-1)*p;x.setTransform(z*SS,0,0,z*SS,(W/2-(960+(cam.x-960)*p)*z)*SS,(H/2-(540+(cam.y-540)*p-dy)*z)*SS)};
@@ -150,8 +151,8 @@ function scene(t){const[o,x]=cv(W*SS,H*SS);const cam=camera(t),man=1-seg(t,T.man
  x.save();x.setTransform(1,0,0,1,0,0);x.drawImage(bd,0,0);x.restore();                 // collar sits on the neck, no white line between them
  if(t>T.open)mind(x,figure(3,c2,rot),cam,t,rot);
  const nk=man,tilt=-.012+.012*Math.sin(t*1.5);
- const hy=nk*760+3*Math.sin(t*1.6);const px=((PC.x-cam.x)*cam.z+W/2)*SS,py=((PC.y+hy-cam.y)*cam.z+H/2)*SS,hc={...cam,dy:hy},cuff=figure(2,hc,rot);
- const grip=n=>{const[o,c]=cv(W*SS,H*SS);c.translate(px,py);c.rotate(tilt);c.translate(-px,-py);c.drawImage(cuff,0,0);c.drawImage(figure(n,hc,rot),0,0);return o};
+ const hy=nk*760+3*Math.sin(t*1.6);const px=((PC.x-cam.x)*cam.z+W/2)*SS,py=((PC.y+hy-cam.y)*cam.z+H/2)*SS,hc={...cam,dy:hy},spin=[px,py,tilt],cuff=figure(2,hc,rot,spin);
+ const grip=n=>{const[o,c]=cv(W*SS,H*SS);c.drawImage(cuff,0,0);c.drawImage(figure(n,hc,rot,spin),0,0);return o};
  // thumb behind the sheet, fingers in front of it
  world(1,hy);cutout(x,grip(5),cam.z,3.5,.9);x.save();drawNote(x,t,tilt);x.restore();cutout(x,grip(7),cam.z,3.5,.9);x.save();x.setTransform(1,0,0,1,0,0);x.drawImage(grip(9),0,0);x.restore();
  // print finish: paper tooth + grain (12 fps)

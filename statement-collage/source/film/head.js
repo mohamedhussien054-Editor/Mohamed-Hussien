@@ -1,12 +1,13 @@
 // Sculpted clay head: mesh + key-light shadow map + carved hair, brows and irises. Uses GL settings from film.js.
 const HV=`#version 300 es
 precision highp float;layout(location=0)in vec3 p0;layout(location=1)in vec3 n;layout(location=2)in vec2 a;
-uniform mat3 R;uniform vec2 org,res;uniform float u,SCL;uniform vec4 lb;uniform mat3 LB;uniform int pass;out vec3 r,w,nn,rn;out vec2 k;
+uniform mat3 R;uniform vec2 org,res;uniform float u,SCL;uniform vec4 lb;uniform mat3 LB;uniform int pass;uniform vec3 spin;out vec3 r,w,nn,rn;out vec2 k;
+vec2 spun(vec2 q,float a){float c=cos(a),d=sin(a);q-=spin.xy;return spin.xy+vec2(c*q.x-d*q.y,d*q.x+c*q.y);}
 void main(){vec3 p=p0*SCL;r=p0;rn=n;k=a;vec3 pv=vec3(0,-1.15,.05);float b=smoothstep(-1.5,-.85,p0.y+max(0.,p0.z-.3)*.55);
  w=mix(p,pv+R*(p-pv),b);nn=normalize(mix(n,R*n,b));
  if(a.y>5.){w=p;nn=n;}
  if(pass==0){vec3 l=LB*(w-lb.xyz);gl_Position=vec4(l.xy/lb.w,-l.z/3.,1);}
- else{vec2 s=org+vec2(w.x,-w.y)*u;gl_Position=vec4(s.x/res.x*2.-1.,1.-s.y/res.y*2.,-w.z/4.,1);}}`;
+ else{vec2 s=spun(org+vec2(w.x,-w.y)*u,spin.z);gl_Position=vec4(s.x/res.x*2.-1.,1.-s.y/res.y*2.,-w.z/4.,1);}}`;
 const HF=`#version 300 es
 precision highp float;precision highp int;in vec3 r,w,nn,rn;in vec2 k;uniform int pass;uniform sampler2D sm;uniform mat3 LB,R;uniform float u;uniform vec4 lb;uniform vec3 cw,ca;uniform vec2 org,res;out vec4 o;
 float h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
@@ -60,7 +61,7 @@ async function initHead(w,h,file='head.bin',lb=[0,-.2,.3,1.75],cut=[[0,0,0],[0,0
  const nz=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)},cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],L=nz(LIGHT),X=nz(cr([0,1,0],L)),Y=cr(L,X);
  G.uniform4f(u('lb'),...lb);G.uniform3f(u('cw'),...cut[0]);G.uniform3f(u('ca'),...cut[1]);
  G.uniformMatrix3fv(u('LB'),false,[X[0],Y[0],L[0],X[1],Y[1],L[1],X[2],Y[2],L[2]]);
- return(mask,ox,oy,scale,rot)=>{const[a,b,g]=rot,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(-g),sg=Math.sin(-g);
+ return(mask,ox,oy,scale,rot,spin=[0,0,0])=>{G.uniform3f(u('spin'),...spin);const[a,b,g]=rot,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(-g),sg=Math.sin(-g);
   const m=(A,B)=>A.map((_,i)=>A.slice(i-i%3,i-i%3+3).reduce((s,v,k)=>s+v*B[k*3+i%3],0));
   const M=m([cg,-sg,0,sg,cg,0,0,0,1],m([1,0,0,0,ca,-sa,0,sa,ca],[cb,0,sb,0,1,0,-sb,0,cb]));
   G.uniformMatrix3fv(u('R'),false,[M[0],M[3],M[6],M[1],M[4],M[7],M[2],M[5],M[8]]);G.uniform2f(u('org'),ox,oy);G.uniform2f(u('res'),w,h);G.uniform1f(u('u'),scale);G.uniform1f(u('SCL'),HEAD_S);
